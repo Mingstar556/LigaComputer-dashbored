@@ -1,0 +1,94 @@
+export const CATEGORIES = [
+  "Accessories",
+  "Software licenses",
+  "Network Sector",
+  "Printer",
+  "PC",
+  "Computer part",
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+export type PaymentMethod = "COD" | "KHQR";
+
+export type OrderStatus =
+  | "Pending"
+  | "Paid"
+  | "Confirmed"
+  | "Shipped"
+  | "Cancelled";
+
+export interface Product {
+  id: string;
+  sku: string;
+  title: string;
+  category: Category;
+  costPrice: number;
+  sellPrice: number;
+  stock: number;
+  image: string;
+  badge?: string;
+  featured: boolean;
+  active: boolean;
+  specs: string;
+  description: string;
+  aspectRatio?: "tall" | "square" | "portrait";
+  createdAt: string;
+}
+
+export interface StoreConfig {
+  storeName: string;
+  tagline: string;
+  announcement: string;
+  announcementEnabled: boolean;
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroCta: string;
+  supportPhone: string;
+  supportTelegram: string;
+  supportHours: string;
+  khqrMerchantName: string;
+  khqrAccountId: string;
+  khqrExchangeRate: number;
+  defaultTheme: "light" | "dark";
+  enabledCategories: Category[];
+}
+
+export interface OrderItem {
+  productId: string;
+  title: string;
+  sku: string;
+  quantity: number;
+  costPrice: number;
+  sellPrice: number;
+  image: string;
+}
+
+export interface Order {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  telegramOrPhone: string;
+  city: string;
+  address: string;
+  paymentMethod: PaymentMethod;
+  status: OrderStatus;
+  items: OrderItem[];
+  totalUsd: number;
+  totalKhr: number;
+  totalCost: number;
+  createdAt: string;
+}
+
+export interface LocalDatabase {
+  products: Product[];
+  storeConfig: StoreConfig;
+  orders: Order[];
+}
+
+export interface CartItem {
+  productId: string;
+  quantity: number;
+  selected: boolean;
+}

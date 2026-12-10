@@ -1,0 +1,6 @@
+node_modules/
+.next/
+.tmp-test/
+out/
+.env*.local
+data/db.json.tmp

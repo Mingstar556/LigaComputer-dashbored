@@ -1,0 +1,251 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #fafafa;
+  --surface: #f1f2f6;
+  --surface-elevated: #ffffff;
+  --ink: #09090b;
+  --ink-muted: #52525b;
+  --border: rgba(9, 9, 11, 0.09);
+  --accent: #f97316;
+  --accent-strong: #ea580c;
+  --accent-ink: #ffffff;
+  --accent-bg: linear-gradient(135deg, #f97316 0%, #fb923c 55%, #ea580c 100%);
+  --accent-soft: rgba(249, 115, 22, 0.13);
+  --glass-bg: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(9, 9, 11, 0.08);
+  --shadow-card: 0 12px 28px -8px rgba(9, 9, 11, 0.11), 0 2px 6px -1px rgba(9, 9, 11, 0.06);
+  --shadow-float: 0 22px 46px -12px rgba(9, 9, 11, 0.2), 0 6px 18px -4px rgba(249, 115, 22, 0.28);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg: #050507;
+  --surface: #101016;
+  --surface-elevated: #171721;
+  --ink: #ffffff;
+  --ink-muted: #a1a1aa;
+  --border: rgba(255, 255, 255, 0.12);
+  --accent: #a855f7;
+  --accent-strong: #9333ea;
+  --accent-ink: #ffffff;
+  --accent-bg: linear-gradient(135deg, #6d28d9 0%, #9333ea 45%, #c084fc 100%);
+  --accent-soft: rgba(168, 85, 247, 0.2);
+  --glass-bg: rgba(12, 12, 18, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --shadow-card: 0 16px 36px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --shadow-float: 0 24px 52px -12px rgba(0, 0, 0, 0.92), 0 8px 26px -6px rgba(168, 85, 247, 0.42);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+  overflow-x: hidden;
+  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+}
+
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+select option {
+  background-color: var(--surface-elevated);
+  color: var(--ink);
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"],
+.no-select {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pressable {
+  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.pressable:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift {
+    transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+  }
+  .hover-lift:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-float);
+  }
+  .hover-zoom-img {
+    transition: transform 320ms var(--ease-out);
+  }
+  .hover-lift:hover .hover-zoom-img {
+    transform: scale(1.04);
+  }
+}
+
+.accent-gradient-btn {
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+  box-shadow: 0 10px 24px -6px rgba(249, 115, 22, 0.48);
+}
+
+html[data-theme="dark"] .accent-gradient-btn {
+  box-shadow: 0 10px 26px -6px rgba(168, 85, 247, 0.52);
+}
+
+.accent-gradient-text {
+  background: var(--accent-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.surface-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.glass-chrome {
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-border);
+}
+
+/* Taobao-style 3-column mobile showcase stagger */
+.taobao-col-middle {
+  margin-top: 18px;
+}
+
+.taobao-col-right {
+  margin-top: 8px;
+}
+
+@media (min-width: 768px) {
+  .taobao-col-middle {
+    margin-top: 26px;
+  }
+  .taobao-col-right {
+    margin-top: 12px;
+  }
+}
+
+/* Micro-animations */
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-enter {
+  animation: toastEnter 220ms var(--ease-out) forwards;
+}
+
+@keyframes modalSheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-sheet-enter {
+  animation: modalSheetEnter 280ms var(--ease-drawer) forwards;
+}
+
+@keyframes logoRefreshSpin {
+  from {
+    transform: rotate(0deg) scale(0.94);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+.logo-spin-once {
+  animation: logoRefreshSpin 420ms var(--ease-out);
+}
+
+/* Hide scrollbars on horizontal category row while keeping touch swipe */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Skeleton shimmer */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--border) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.3s infinite linear;
+}
+
+/* Moving liquid nav pill */
+.liquid-nav-pill {
+  transition: transform 380ms var(--ease-drawer), width 380ms var(--ease-drawer);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
