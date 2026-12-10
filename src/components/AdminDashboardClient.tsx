@@ -538,56 +538,48 @@ export function AdminDashboardClient({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
               {filteredProducts.map((p) => {
                 const profit = p.sellPrice - p.costPrice;
                 return (
                   <div
                     key={p.id}
-                    className="surface-card rounded-3xl p-4 space-y-3"
+                    className="surface-card rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 flex flex-col justify-between gap-2.5"
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex flex-col sm:flex-row sm:items-start gap-2">
                       <img
                         src={p.image}
                         alt={p.title}
-                        className="w-16 h-16 rounded-2xl object-cover border shrink-0"
+                        className="w-full sm:w-14 aspect-square sm:h-14 rounded-xl object-cover border shrink-0"
                         style={{
                           background: "var(--surface)",
                           borderColor: "var(--border)",
                         }}
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                            style={{
-                              background: "var(--accent-soft)",
-                              color: "var(--accent)",
-                            }}
-                          >
-                            {p.category}
-                          </span>
-                          <span
-                            className="text-[10px] font-semibold"
-                            style={{ color: "var(--ink-muted)" }}
-                          >
-                            {p.sku}
-                          </span>
-                        </div>
-                        <h3 className="text-sm font-extrabold line-clamp-1 mt-1">
+                        <span
+                          className="inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full truncate max-w-full"
+                          style={{
+                            background: "var(--accent-soft)",
+                            color: "var(--accent)",
+                          }}
+                        >
+                          {p.category}
+                        </span>
+                        <h3 className="text-xs sm:text-sm font-extrabold line-clamp-2 mt-1 leading-tight">
                           {p.title}
                         </h3>
-                        <div className="text-xs font-bold text-emerald-500 mt-0.5">
-                          Profit: {formatUsd(profit)} / unit
+                        <div className="text-[11px] font-bold text-emerald-500 mt-0.5">
+                          +{formatUsd(profit)} profit
                         </div>
                       </div>
                     </div>
 
-                    {/* Quick inline Cost / Sell / Stock controls */}
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <label className="space-y-1">
+                    {/* Cost / Sell / Stock controls */}
+                    <div className="grid grid-cols-3 gap-1.5 text-[10px] sm:text-xs">
+                      <label className="space-y-0.5">
                         <span className="block font-semibold" style={{ color: "var(--ink-muted)" }}>
-                          Cost ($)
+                          Cost
                         </span>
                         <input
                           type="number"
@@ -600,7 +592,7 @@ export function AdminDashboardClient({
                               void handleQuickUpdate(p.id, { costPrice: val });
                             }
                           }}
-                          className="w-full h-10 px-2.5 rounded-xl border font-bold"
+                          className="w-full h-9 px-1.5 sm:px-2 rounded-lg border font-bold text-xs"
                           style={{
                             background: "var(--surface)",
                             borderColor: "var(--border)",
@@ -608,9 +600,9 @@ export function AdminDashboardClient({
                         />
                       </label>
 
-                      <label className="space-y-1">
+                      <label className="space-y-0.5">
                         <span className="block font-semibold" style={{ color: "var(--ink-muted)" }}>
-                          Sell ($)
+                          Sell
                         </span>
                         <input
                           type="number"
@@ -623,7 +615,7 @@ export function AdminDashboardClient({
                               void handleQuickUpdate(p.id, { sellPrice: val });
                             }
                           }}
-                          className="w-full h-10 px-2.5 rounded-xl border font-bold"
+                          className="w-full h-9 px-1.5 sm:px-2 rounded-lg border font-bold text-xs"
                           style={{
                             background: "var(--surface)",
                             borderColor: "var(--border)",
@@ -631,7 +623,7 @@ export function AdminDashboardClient({
                         />
                       </label>
 
-                      <label className="space-y-1">
+                      <label className="space-y-0.5">
                         <span className="block font-semibold" style={{ color: "var(--ink-muted)" }}>
                           Stock
                         </span>
@@ -645,7 +637,7 @@ export function AdminDashboardClient({
                               void handleQuickUpdate(p.id, { stock: val });
                             }
                           }}
-                          className="w-full h-10 px-2.5 rounded-xl border font-bold"
+                          className="w-full h-9 px-1.5 sm:px-2 rounded-lg border font-bold text-xs"
                           style={{
                             background: "var(--surface)",
                             borderColor: "var(--border)",
@@ -654,55 +646,32 @@ export function AdminDashboardClient({
                       </label>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleQuickUpdate(p.id, { active: !p.active })
-                          }
-                          className="pressable h-9 px-3 rounded-xl border text-xs font-bold cursor-pointer"
-                          style={{
-                            background: p.active
-                              ? "var(--accent-soft)"
-                              : "var(--surface)",
-                            borderColor: "var(--border)",
-                            color: p.active
-                              ? "var(--accent)"
-                              : "var(--ink-muted)",
-                          }}
-                        >
-                          {p.active ? "Live on Store" : "Hidden"}
-                        </button>
-                      </div>
+                    <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProduct({ ...p })}
+                        className="pressable flex-1 h-9 px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                        style={{
+                          background: "var(--surface)",
+                          borderColor: "var(--border)",
+                        }}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingProduct({ ...p })}
-                          className="pressable h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                          style={{
-                            background: "var(--surface)",
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
-                          aria-label={`Delete ${p.title}`}
-                          className="pressable w-9 h-9 rounded-xl border flex items-center justify-center text-red-500 cursor-pointer"
-                          style={{
-                            background: "var(--surface)",
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(p.id)}
+                        aria-label={`Delete ${p.title}`}
+                        className="pressable w-9 h-9 rounded-xl border flex items-center justify-center text-red-500 cursor-pointer shrink-0"
+                        style={{
+                          background: "var(--surface)",
+                          borderColor: "var(--border)",
+                        }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 );
