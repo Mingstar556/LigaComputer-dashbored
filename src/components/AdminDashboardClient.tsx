@@ -199,11 +199,29 @@ export function AdminDashboardClient({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== "string") return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.82);
+          setEditingProduct((prev) =>
+            prev ? { ...prev, image: compressed } : prev,
+          );
+          return;
+        }
         setEditingProduct((prev) =>
-          prev ? { ...prev, image: reader.result as string } : prev,
+          prev ? { ...prev, image: dataUrl } : prev,
         );
-      }
+      };
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };
