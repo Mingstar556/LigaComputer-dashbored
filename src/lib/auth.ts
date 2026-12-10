@@ -13,12 +13,18 @@ function signToken(username: string): string {
   return `${payload}.${sig}`;
 }
 
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12;
+
 export function verifyToken(token: string | undefined): boolean {
   if (!token) return false;
   const parts = token.split(".");
   if (parts.length !== 3) return false;
   const [username, issuedAt, sig] = parts;
   if (!username || !issuedAt || !sig) return false;
+  const issuedMs = Number(issuedAt);
+  if (!Number.isFinite(issuedMs) || Date.now() - issuedMs > SESSION_TTL_MS) {
+    return false;
+  }
   const expected = crypto
     .createHmac("sha256", SECRET)
     .update(`${username}.${issuedAt}`)
