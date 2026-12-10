@@ -184,11 +184,20 @@ export function AdminDashboardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(editingProduct),
       });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
       if (res.ok) {
         setEditingProduct(null);
         await reloadAdminData();
         flash(isEdit ? "Product saved" : "Product uploaded to storefront");
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        flash(err.error || `Upload failed (${res.status})`);
       }
+    } catch {
+      flash("Network error while uploading product");
     } finally {
       setSaving(false);
     }
