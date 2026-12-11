@@ -580,6 +580,21 @@ export function AdminDashboardClient({
       )}
 
       <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-5 space-y-5">
+        {displayedAnalytics.lowStockCount > 0 && (
+          <div
+            role="alert"
+            className="rounded-2xl px-4 py-3 border border-red-500/40 bg-red-500/10 text-red-500 text-xs sm:text-sm font-bold flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Low Stock Alert: {displayedAnalytics.lowStockCount} product
+                {displayedAnalytics.lowStockCount === 1 ? "" : "s"} below 3 units!
+              </span>
+            </span>
+            <span className="text-[11px] font-black uppercase">Restock Needed</span>
+          </div>
+        )}
         {/* ANALYTICS TAB */}
         {tab === "analytics" && (
           <section className="space-y-4">
@@ -673,15 +688,80 @@ export function AdminDashboardClient({
 
               <div className="surface-card rounded-3xl p-4">
                 <div className="text-xs font-semibold" style={{ color: "var(--ink-muted)" }}>
-                  Low Stock Alerts (≤ 5)
+                  Low Stock Alerts (&lt; 3)
                 </div>
-                <div className="text-2xl font-black mt-1 text-amber-500">
+                <div
+                  className={`text-2xl font-black mt-1 ${
+                    displayedAnalytics.lowStockCount > 0 ? "text-red-500" : "text-emerald-500"
+                  }`}
+                >
                   {displayedAnalytics.lowStockCount}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
                   Items needing restock
                 </div>
               </div>
+            </div>
+
+            {/* Revenue & Profit Graph */}
+            <div className="surface-card rounded-3xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm sm:text-base font-extrabold">
+                  Revenue &amp; Profit Graph
+                </h2>
+                <div className="flex items-center gap-3 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: "var(--accent-bg)" }} />
+                    Revenue
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-emerald-500">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" />
+                    Profit
+                  </span>
+                </div>
+              </div>
+              {Object.keys(displayedAnalytics.salesByCategory || {}).length === 0 ? (
+                <p className="text-xs" style={{ color: "var(--ink-muted)" }}>
+                  No confirmed sales in this period yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {(() => {
+                    const entries = Object.entries(displayedAnalytics.salesByCategory);
+                    const maxRev = Math.max(1, ...entries.map(([, s]) => s.revenue));
+                    return entries.map(([cat, s]) => (
+                      <div key={cat} className="space-y-1">
+                        <div className="flex justify-between text-xs font-bold">
+                          <span>{cat} ({s.units} sold)</span>
+                          <span>
+                            {formatUsd(s.revenue)} ·{" "}
+                            <span className="text-emerald-500">+{formatUsd(s.profit)}</span>
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--surface)" }}>
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.round((s.revenue / maxRev) * 100)}%`,
+                                background: "var(--accent-bg)",
+                              }}
+                            />
+                          </div>
+                          <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--surface)" }}>
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{
+                                width: `${Math.max(0, Math.round((s.profit / maxRev) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -725,27 +805,26 @@ export function AdminDashboardClient({
               </div>
 
               <div className="surface-card rounded-3xl p-5 space-y-3">
-                <h2 className="text-sm sm:text-base font-extrabold flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  <span>Restock Watchlist</span>
+                <h2 className="text-sm sm:text-base font-extrabold flex items-center gap-2 text-red-500">
+                  <AlertTriangle className="w-4 h-4 text-red-500" />
+                  <span>Restock Watchlist (&lt; 3)</span>
                 </h2>
-                {analytics.lowStockProducts.length === 0 ? (
+                {displayedAnalytics.lowStockProducts.length === 0 ? (
                   <p className="text-xs" style={{ color: "var(--ink-muted)" }}>
-                    All products have more than 5 units in stock.
+                    All products have 3 or more units in stock.
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {analytics.lowStockProducts.map((p) => (
+                    {displayedAnalytics.lowStockProducts.map((p) => (
                       <div
                         key={p.id}
-                        className="rounded-2xl p-3 border flex items-center justify-between gap-2 text-xs"
+                        className="rounded-2xl p-3 border border-red-500/30 flex items-center justify-between gap-2 text-xs"
                         style={{
                           background: "var(--surface)",
-                          borderColor: "var(--border)",
                         }}
                       >
                         <div className="min-w-0">
-                          <div className="font-bold truncate">{p.title}</div>
+                          <div className="font-bold truncate text-red-500">{p.title}</div>
                           <div style={{ color: "var(--ink-muted)" }}>
                             Cost {formatUsd(p.costPrice)} · Sell{" "}
                             {formatUsd(p.sellPrice)}
@@ -756,7 +835,7 @@ export function AdminDashboardClient({
                           onClick={() =>
                             handleQuickUpdate(p.id, { stock: p.stock + 10 })
                           }
-                          className="pressable shrink-0 h-9 px-3 rounded-xl accent-gradient-btn font-bold cursor-pointer"
+                          className="pressable shrink-0 h-9 px-3 rounded-xl bg-red-500 text-white font-bold cursor-pointer"
                         >
                           {p.stock} left (+10)
                         </button>
@@ -886,8 +965,11 @@ export function AdminDashboardClient({
                       </label>
 
                       <label className="space-y-0.5">
-                        <span className="block font-semibold" style={{ color: "var(--ink-muted)" }}>
-                          Stock
+                        <span
+                          className={`block font-semibold ${p.stock < 3 ? "text-red-500 font-bold" : ""}`}
+                          style={p.stock < 3 ? undefined : { color: "var(--ink-muted)" }}
+                        >
+                          Stock {p.stock < 3 ? "(Low)" : ""}
                         </span>
                         <input
                           key={`${p.id}-stock-${p.stock}`}
@@ -900,7 +982,9 @@ export function AdminDashboardClient({
                               void handleQuickUpdate(p.id, { stock: val });
                             }
                           }}
-                          className="w-full h-9 px-1.5 sm:px-2 rounded-lg border font-bold text-xs"
+                          className={`w-full h-9 px-1.5 sm:px-2 rounded-lg border font-bold text-xs ${
+                            p.stock < 3 ? "text-red-500 border-red-500/50" : ""
+                          }`}
                           style={{
                             background: "var(--surface)",
                             borderColor: "var(--border)",
@@ -1717,7 +1801,15 @@ export function AdminDashboardClient({
               </label>
 
               <label className="space-y-1 text-xs font-bold">
-                <span>Discount (%)</span>
+                <span>
+                  Discount (%) · Final:{" "}
+                  {formatUsd(
+                    effectivePrice({
+                      sellPrice: Number(editingProduct.sellPrice) || 0,
+                      discountPct: Number(editingProduct.discountPct) || 0,
+                    }),
+                  )}
+                </span>
                 <input
                   type="number"
                   min={0}

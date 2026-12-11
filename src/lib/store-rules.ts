@@ -56,7 +56,7 @@ export function computeAnalytics(products: Product[], orders: Order[]) {
     (sum, p) => sum + effectivePrice(p) * p.stock,
     0,
   );
-  const lowStockProducts = products.filter((p) => p.stock <= 5);
+  const lowStockProducts = products.filter((p) => p.stock < 3);
   const totalUnitsSold = activeOrders.reduce(
     (sum, o) => sum + o.items.reduce((s, item) => s + item.quantity, 0),
     0,
