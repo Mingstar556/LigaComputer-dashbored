@@ -8,7 +8,9 @@ import { DEFAULT_CATEGORIES, type LocalDatabase } from "./types";
 const DATA_DIR = process.env.VERCEL
   ? path.join(os.tmpdir(), "liga-computer-data")
   : path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "db.json");
+const DB_PATH = process.env.LOCAL_DB_PATH
+  ? path.resolve(process.env.LOCAL_DB_PATH)
+  : path.join(DATA_DIR, "db.json");
 
 let writeQueue: Promise<void> = Promise.resolve();
 let pgInitialized = false;
@@ -43,7 +45,7 @@ async function ensurePgTable() {
 }
 
 async function ensureDbFile(): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
   try {
     await fs.access(DB_PATH);
   } catch {
