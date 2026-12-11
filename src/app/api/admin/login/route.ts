@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   res.cookies.set(ADMIN_COOKIE_NAME, createAdminSessionValue(username), {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 12,
   });

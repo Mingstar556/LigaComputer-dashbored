@@ -29,10 +29,22 @@ export async function PATCH(
         patch.sellPrice !== undefined
           ? Math.max(0, Number(patch.sellPrice) || 0)
           : current.sellPrice,
+      discountPct:
+        patch.discountPct !== undefined
+          ? Math.min(90, Math.max(0, Number(patch.discountPct) || 0)) || undefined
+          : current.discountPct,
       stock:
         patch.stock !== undefined
           ? Math.max(0, Math.floor(Number(patch.stock) || 0))
           : current.stock,
+      image:
+        patch.image !== undefined &&
+        (patch.image.startsWith("/") ||
+          patch.image.startsWith("https://") ||
+          patch.image.startsWith("http://") ||
+          patch.image.startsWith("data:image/"))
+          ? patch.image
+          : current.image,
     };
     return db.products[idx];
   });

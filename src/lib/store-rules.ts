@@ -30,6 +30,14 @@ export function formatKhr(khr: number): string {
   return `${new Intl.NumberFormat("en-US").format(khr)} KHR`;
 }
 
+export function effectivePrice(
+  product: Pick<Product, "sellPrice" | "discountPct">,
+): number {
+  const pct = Math.min(90, Math.max(0, Number(product.discountPct) || 0));
+  if (pct <= 0) return product.sellPrice;
+  return Math.round(product.sellPrice * (1 - pct / 100) * 100) / 100;
+}
+
 export function computeAnalytics(products: Product[], orders: Order[]) {
   const activeOrders = orders.filter((o) => o.status !== "Cancelled");
   const totalRevenue = activeOrders.reduce((sum, o) => sum + o.totalUsd, 0);
@@ -40,7 +48,7 @@ export function computeAnalytics(products: Product[], orders: Order[]) {
     0,
   );
   const inventoryRetailValue = products.reduce(
-    (sum, p) => sum + p.sellPrice * p.stock,
+    (sum, p) => sum + effectivePrice(p) * p.stock,
     0,
   );
   const lowStockProducts = products.filter((p) => p.stock <= 5);
@@ -49,18 +57,55 @@ export function computeAnalytics(products: Product[], orders: Order[]) {
     0,
   );
 
-  const byCategory = products.reduce<Record<string, { count: number; stock: number; retailValue: number }>>(
-    (acc, p) => {
-      if (!acc[p.category]) {
-        acc[p.category] = { count: 0, stock: 0, retailValue: 0 };
+  const byCategory = products.reduce<
+    Record<string, { count: number; stock: number; retailValue: number }>
+  >((acc, p) => {
+    if (!acc[p.category]) {
+      acc[p.category] = { count: 0, stock: 0, retailValue: 0 };
+    }
+    acc[p.category].count += 1;
+    acc[p.category].stock += p.stock;
+    acc[p.category].retailValue += effectivePrice(p) * p.stock;
+    return acc;
+  }, {});
+
+  const productCatMap = new Map(products.map((p) => [p.id, p.category]));
+  const salesByCategory: Record<
+    string,
+    { units: number; revenue: number; profit: number }
+  > = {};
+  for (const ord of activeOrders) {
+    for (const item of ord.items) {
+      const cat = productCatMap.get(item.productId) || "Other";
+      if (!salesByCategory[cat]) {
+        salesByCategory[cat] = { units: 0, revenue: 0, profit: 0 };
       }
-      acc[p.category].count += 1;
-      acc[p.category].stock += p.stock;
-      acc[p.category].retailValue += p.sellPrice * p.stock;
-      return acc;
-    },
-    {},
-  );
+      salesByCategory[cat].units += item.quantity;
+      salesByCategory[cat].revenue += item.sellPrice * item.quantity;
+      salesByCategory[cat].profit +=
+        (item.sellPrice - item.costPrice) * item.quantity;
+    }
+  }
+
+  let topSellingCategory: {
+    category: string;
+    units: number;
+    revenue: number;
+  } | null = null;
+  for (const [category, stats] of Object.entries(salesByCategory)) {
+    if (
+      !topSellingCategory ||
+      stats.units > topSellingCategory.units ||
+      (stats.units === topSellingCategory.units &&
+        stats.revenue > topSellingCategory.revenue)
+    ) {
+      topSellingCategory = {
+        category,
+        units: stats.units,
+        revenue: stats.revenue,
+      };
+    }
+  }
 
   return {
     totalRevenue,
@@ -75,5 +120,7 @@ export function computeAnalytics(products: Product[], orders: Order[]) {
     activeOrdersCount: activeOrders.length,
     totalUnitsSold,
     byCategory,
+    salesByCategory,
+    topSellingCategory,
   };
 }

@@ -1,29 +1,59 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { mutateDb } from "@/lib/db";
-import { CATEGORIES, type Category, type Product } from "@/lib/types";
+import type { Product } from "@/lib/types";
+
+function sanitizeImage(raw?: string): string {
+  const val = raw?.trim() || "";
+  if (!val) return "/products/pc-tower.svg";
+  if (
+    val.startsWith("/") ||
+    val.startsWith("https://") ||
+    val.startsWith("http://") ||
+    val.startsWith("data:image/")
+  ) {
+    return val;
+  }
+  return "/products/pc-tower.svg";
+}
 
 export async function POST(req: Request) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await req.json()) as Partial<Product>;
-  const title = body.title?.trim();
-  const category = body.category as Category;
+  let body: Partial<Product>;
+  try {
+    body = (await req.json()) as Partial<Product>;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+  }
 
-  if (!title || !CATEGORIES.includes(category)) {
+  const title = body.title?.trim();
+  const category = body.category?.trim();
+
+  if (!title || !category) {
     return NextResponse.json(
-      { error: "Product title and valid category are required." },
+      { error: "Product title and category are required." },
       { status: 400 },
     );
   }
 
   const costPrice = Math.max(0, Number(body.costPrice) || 0);
   const sellPrice = Math.max(0, Number(body.sellPrice) || 0);
+  const discountPct = Math.min(90, Math.max(0, Number(body.discountPct) || 0));
   const stock = Math.max(0, Math.floor(Number(body.stock) || 0));
 
   const created = await mutateDb((db) => {
+    const categories = db.storeConfig.categories || [];
+    if (!categories.includes(category)) {
+      categories.push(category);
+      db.storeConfig.categories = categories;
+      if (!db.storeConfig.enabledCategories.includes(category)) {
+        db.storeConfig.enabledCategories.push(category);
+      }
+    }
+
     const product: Product = {
       id: `liga-${Date.now()}`,
       sku: body.sku?.trim() || `LC-${String(Date.now()).slice(-5)}`,
@@ -31,8 +61,9 @@ export async function POST(req: Request) {
       category,
       costPrice,
       sellPrice,
+      discountPct: discountPct > 0 ? discountPct : undefined,
       stock,
-      image: body.image?.trim() || "/products/pc-tower.svg",
+      image: sanitizeImage(body.image),
       badge: body.badge?.trim() || undefined,
       featured: Boolean(body.featured),
       active: body.active !== false,

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { neon } from "@neondatabase/serverless";
 import { INITIAL_DB } from "./seed";
-import type { LocalDatabase } from "./types";
+import { DEFAULT_CATEGORIES, type LocalDatabase } from "./types";
 
 const DATA_DIR = process.env.VERCEL
   ? path.join(os.tmpdir(), "liga-computer-data")
@@ -51,18 +51,44 @@ async function ensureDbFile(): Promise<void> {
   }
 }
 
+function normalizeDb(db: LocalDatabase): LocalDatabase {
+  const categories =
+    Array.isArray(db.storeConfig?.categories) && db.storeConfig.categories.length > 0
+      ? db.storeConfig.categories
+      : Array.from(
+          new Set([
+            ...DEFAULT_CATEGORIES,
+            ...(db.storeConfig?.enabledCategories || []),
+            ...(db.products || []).map((p) => p.category),
+          ]),
+        );
+  return {
+    ...db,
+    storeConfig: {
+      ...db.storeConfig,
+      categories,
+      enabledCategories:
+        Array.isArray(db.storeConfig?.enabledCategories) &&
+        db.storeConfig.enabledCategories.length > 0
+          ? db.storeConfig.enabledCategories
+          : categories,
+    },
+    discounts: Array.isArray(db.discounts) ? db.discounts : [],
+  };
+}
+
 export async function readDb(): Promise<LocalDatabase> {
   const sql = await ensurePgTable();
   if (sql) {
     const rows = await sql`SELECT payload FROM liga_store_state WHERE id = 'main'`;
     if (rows[0]?.payload) {
-      return rows[0].payload as LocalDatabase;
+      return normalizeDb(rows[0].payload as LocalDatabase);
     }
-    return INITIAL_DB;
+    return normalizeDb(INITIAL_DB);
   }
   await ensureDbFile();
   const raw = await fs.readFile(DB_PATH, "utf8");
-  return JSON.parse(raw) as LocalDatabase;
+  return normalizeDb(JSON.parse(raw) as LocalDatabase);
 }
 
 export async function writeDb(next: LocalDatabase): Promise<void> {

@@ -20,6 +20,7 @@ export default async function DashboardHomePage() {
       initialProducts={db.products}
       initialConfig={db.storeConfig}
       initialOrders={db.orders}
+      initialDiscounts={db.discounts || []}
       initialAnalytics={analytics}
     />
   );

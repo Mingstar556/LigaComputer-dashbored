@@ -117,34 +117,36 @@ export default function AdminLoginPage() {
           </button>
         </form>
 
-        <div
-          className="rounded-2xl p-3 text-[11px] flex items-center justify-between gap-2 border"
-          style={{
-            background: "var(--surface)",
-            borderColor: "var(--border)",
-            color: "var(--ink-muted)",
-          }}
-        >
-          <span>
-            Demo: <strong style={{ color: "var(--ink)" }}>admin</strong> /{" "}
-            <strong style={{ color: "var(--ink)" }}>liga2026</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setUsername("admin");
-              setPassword("liga2026");
-            }}
-            className="pressable px-2.5 py-1 rounded-lg font-bold border cursor-pointer"
+        {process.env.NODE_ENV !== "production" && (
+          <div
+            className="rounded-2xl p-3 text-[11px] flex items-center justify-between gap-2 border"
             style={{
-              background: "var(--surface-elevated)",
+              background: "var(--surface)",
               borderColor: "var(--border)",
-              color: "var(--ink)",
+              color: "var(--ink-muted)",
             }}
           >
-            Fill
-          </button>
-        </div>
+            <span>
+              Demo: <strong style={{ color: "var(--ink)" }}>admin</strong> /{" "}
+              <strong style={{ color: "var(--ink)" }}>liga2026</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setUsername("admin");
+                setPassword("liga2026");
+              }}
+              className="pressable px-2.5 py-1 rounded-lg font-bold border cursor-pointer"
+              style={{
+                background: "var(--surface-elevated)",
+                borderColor: "var(--border)",
+                color: "var(--ink)",
+              }}
+            >
+              Fill
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -20,10 +20,11 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/components/ThemeProvider";
-import { formatUsd } from "@/lib/store-rules";
+import { effectivePrice, formatUsd } from "@/lib/store-rules";
 import {
-  CATEGORIES,
+  DEFAULT_CATEGORIES,
   type Category,
+  type DiscountCode,
   type Order,
   type OrderStatus,
   type Product,
@@ -45,6 +46,8 @@ interface AnalyticsData {
   activeOrdersCount: number;
   totalUnitsSold: number;
   byCategory: Record<string, { count: number; stock: number; retailValue: number }>;
+  salesByCategory: Record<string, { units: number; revenue: number; profit: number }>;
+  topSellingCategory: { category: string; units: number; revenue: number } | null;
 }
 
 const PRESET_IMAGES = [
@@ -71,6 +74,7 @@ const EMPTY_FORM: Partial<Product> = {
   category: "Accessories",
   costPrice: 0,
   sellPrice: 0,
+  discountPct: 0,
   stock: 10,
   image: "/products/pc-tower.svg",
   badge: "",
@@ -85,11 +89,13 @@ export function AdminDashboardClient({
   initialProducts,
   initialConfig,
   initialOrders,
+  initialDiscounts,
   initialAnalytics,
 }: {
   initialProducts: Product[];
   initialConfig: StoreConfig;
   initialOrders: Order[];
+  initialDiscounts: DiscountCode[];
   initialAnalytics: AnalyticsData;
 }) {
   const router = useRouter();
@@ -99,6 +105,7 @@ export function AdminDashboardClient({
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [config, setConfig] = useState<StoreConfig>(initialConfig);
   const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [discounts, setDiscounts] = useState<DiscountCode[]>(initialDiscounts);
   const [analytics, setAnalytics] = useState<AnalyticsData>(initialAnalytics);
   const [search, setSearch] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -107,6 +114,14 @@ export function AdminDashboardClient({
     null,
   );
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [renamingCat, setRenamingCat] = useState<{ from: string; to: string } | null>(null);
+  const [newDiscount, setNewDiscount] = useState<{
+    code: string;
+    type: "percent" | "fixed";
+    value: number;
+  }>({ code: "", type: "percent", value: 10 });
 
   const flash = (msg: string) => {
     setStatusMsg(msg);
@@ -124,17 +139,19 @@ export function AdminDashboardClient({
       products: Product[];
       storeConfig: StoreConfig;
       orders: Order[];
+      discounts?: DiscountCode[];
       analytics: AnalyticsData;
     };
     setProducts(data.products);
     setConfig(data.storeConfig);
     setOrders(data.orders);
+    if (data.discounts) setDiscounts(data.discounts);
     setAnalytics(data.analytics);
     await refreshStore();
   };
 
   const handleLogout = async () => {
-    await fetch("/api/login", { method: "DELETE" });
+    await fetch("/api/admin/login", { method: "DELETE" });
     router.push("/login");
   };
 
@@ -206,29 +223,47 @@ export function AdminDashboardClient({
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingImage(true);
     const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadingImage(false);
+      flash("Could not read image file");
+    };
     reader.onload = () => {
       const dataUrl = reader.result;
-      if (typeof dataUrl !== "string") return;
+      if (typeof dataUrl !== "string") {
+        setUploadingImage(false);
+        return;
+      }
       const img = new Image();
-      img.onload = () => {
-        const maxDim = 900;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const compressed = canvas.toDataURL("image/jpeg", 0.82);
-          setEditingProduct((prev) =>
-            prev ? { ...prev, image: compressed } : prev,
-          );
-          return;
-        }
+      img.onerror = () => {
         setEditingProduct((prev) =>
           prev ? { ...prev, image: dataUrl } : prev,
         );
+        setUploadingImage(false);
+      };
+      img.onload = () => {
+        try {
+          const maxDim = 800;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const compressed = canvas.toDataURL("image/jpeg", 0.78);
+            setEditingProduct((prev) =>
+              prev ? { ...prev, image: compressed } : prev,
+            );
+            return;
+          }
+          setEditingProduct((prev) =>
+            prev ? { ...prev, image: dataUrl } : prev,
+          );
+        } finally {
+          setUploadingImage(false);
+        }
       };
       img.src = dataUrl;
     };
@@ -253,6 +288,14 @@ export function AdminDashboardClient({
     }
   };
 
+  const allCategories = useMemo(
+    () =>
+      config.categories && config.categories.length > 0
+        ? config.categories
+        : [...DEFAULT_CATEGORIES],
+    [config.categories],
+  );
+
   const toggleCategoryEnabled = (cat: Category) => {
     setConfig((prev) => {
       const exists = prev.enabledCategories.includes(cat);
@@ -264,6 +307,89 @@ export function AdminDashboardClient({
         enabledCategories: next.length > 0 ? next : [cat],
       };
     });
+  };
+
+  const handleAddCategory = () => {
+    const name = newCategoryName.trim();
+    if (!name || allCategories.includes(name)) return;
+    setConfig((prev) => ({
+      ...prev,
+      categories: [...allCategories, name],
+      enabledCategories: [...prev.enabledCategories, name],
+    }));
+    setNewCategoryName("");
+    flash(`Added category "${name}" (click Save to publish)`);
+  };
+
+  const handleRenameCategory = async () => {
+    if (!renamingCat) return;
+    const to = renamingCat.to.trim();
+    if (!to || to === renamingCat.from) {
+      setRenamingCat(null);
+      return;
+    }
+    const nextCats = allCategories.map((c) => (c === renamingCat.from ? to : c));
+    const nextEnabled = config.enabledCategories.map((c) =>
+      c === renamingCat.from ? to : c,
+    );
+    const res = await fetch("/api/admin/config", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        categories: nextCats,
+        enabledCategories: nextEnabled,
+        renameCategory: { from: renamingCat.from, to },
+      }),
+    });
+    setRenamingCat(null);
+    if (res.ok) {
+      await reloadAdminData();
+      flash(`Renamed category to "${to}"`);
+    }
+  };
+
+  const handleDeleteCategory = (cat: Category) => {
+    if (allCategories.length <= 1) return;
+    const nextCats = allCategories.filter((c) => c !== cat);
+    const nextEnabled = config.enabledCategories.filter((c) => c !== cat);
+    setConfig((prev) => ({
+      ...prev,
+      categories: nextCats,
+      enabledCategories: nextEnabled.length > 0 ? nextEnabled : [nextCats[0]],
+    }));
+  };
+
+  const handleAddDiscount = async () => {
+    if (!newDiscount.code.trim() || newDiscount.value <= 0) return;
+    const res = await fetch("/api/admin/discounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...newDiscount, active: true }),
+    });
+    if (res.ok) {
+      setNewDiscount({ code: "", type: "percent", value: 10 });
+      await reloadAdminData();
+      flash("Discount code saved");
+    }
+  };
+
+  const handleToggleDiscount = async (id: string, active: boolean) => {
+    const res = await fetch("/api/admin/discounts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, active }),
+    });
+    if (res.ok) await reloadAdminData();
+  };
+
+  const handleDeleteDiscount = async (id: string) => {
+    const res = await fetch(`/api/admin/discounts?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      await reloadAdminData();
+      flash("Discount code removed");
+    }
   };
 
   const handleOrderStatus = async (id: string, status: OrderStatus) => {
@@ -300,7 +426,7 @@ export function AdminDashboardClient({
                 Liga Admin Console
               </div>
               <div className="text-[11px] truncate" style={{ color: "var(--ink-muted)" }}>
-                Inventory Â· Margins Â· Storefront CMS
+                Inventory · Margins · Storefront CMS
               </div>
             </div>
           </div>
@@ -422,13 +548,13 @@ export function AdminDashboardClient({
                   {formatUsd(analytics.totalRevenue)}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                  {analytics.activeOrdersCount} active orders Â· {analytics.totalUnitsSold} units
+                  {analytics.activeOrdersCount} active orders · {analytics.totalUnitsSold} units
                 </div>
               </div>
 
               <div className="surface-card rounded-3xl p-4">
                 <div className="text-xs font-semibold" style={{ color: "var(--ink-muted)" }}>
-                  Net Profit (Sell âˆ’ Cost)
+                  Net Profit (Sell − Cost)
                 </div>
                 <div className="text-2xl font-black mt-1 text-emerald-500">
                   {formatUsd(analytics.totalProfit)}
@@ -440,19 +566,23 @@ export function AdminDashboardClient({
 
               <div className="surface-card rounded-3xl p-4">
                 <div className="text-xs font-semibold" style={{ color: "var(--ink-muted)" }}>
-                  Stock Value (Sell / Cost)
+                  Top Selling Category
                 </div>
-                <div className="text-2xl font-black mt-1">
-                  {formatUsd(analytics.inventoryRetailValue)}
+                <div className="text-lg sm:text-xl font-black mt-1 truncate accent-gradient-text">
+                  {analytics.topSellingCategory
+                    ? analytics.topSellingCategory.category
+                    : "No sales yet"}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                  Cost basis: {formatUsd(analytics.inventoryCostValue)}
+                  {analytics.topSellingCategory
+                    ? `${analytics.topSellingCategory.units} sold · ${formatUsd(analytics.topSellingCategory.revenue)}`
+                    : `Stock value: ${formatUsd(analytics.inventoryRetailValue)}`}
                 </div>
               </div>
 
               <div className="surface-card rounded-3xl p-4">
                 <div className="text-xs font-semibold" style={{ color: "var(--ink-muted)" }}>
-                  Low Stock Alerts (â‰¤ 5)
+                  Low Stock Alerts (≤ 5)
                 </div>
                 <div className="text-2xl font-black mt-1 text-amber-500">
                   {analytics.lowStockCount}
@@ -477,7 +607,11 @@ export function AdminDashboardClient({
                       <div key={cat} className="space-y-1">
                         <div className="flex justify-between text-xs font-bold">
                           <span>
-                            {cat} ({info.count} SKUs Â· {info.stock} units)
+                            {cat} ({info.count} SKUs · {info.stock} units
+                            {analytics.salesByCategory?.[cat]
+                              ? ` · ${analytics.salesByCategory[cat].units} sold`
+                              : ""}
+                            )
                           </span>
                           <span>{formatUsd(info.retailValue)}</span>
                         </div>
@@ -522,7 +656,7 @@ export function AdminDashboardClient({
                         <div className="min-w-0">
                           <div className="font-bold truncate">{p.title}</div>
                           <div style={{ color: "var(--ink-muted)" }}>
-                            Cost {formatUsd(p.costPrice)} Â· Sell{" "}
+                            Cost {formatUsd(p.costPrice)} · Sell{" "}
                             {formatUsd(p.sellPrice)}
                           </div>
                         </div>
@@ -567,7 +701,8 @@ export function AdminDashboardClient({
 
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
               {filteredProducts.map((p) => {
-                const profit = p.sellPrice - p.costPrice;
+                const netSell = effectivePrice(p);
+                const profit = netSell - p.costPrice;
                 return (
                   <div
                     key={p.id}
@@ -584,15 +719,22 @@ export function AdminDashboardClient({
                         }}
                       />
                       <div className="flex-1 min-w-0">
-                        <span
-                          className="inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full truncate max-w-full"
-                          style={{
-                            background: "var(--accent-soft)",
-                            color: "var(--accent)",
-                          }}
-                        >
-                          {p.category}
-                        </span>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span
+                            className="inline-block text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full truncate max-w-full"
+                            style={{
+                              background: "var(--accent-soft)",
+                              color: "var(--accent)",
+                            }}
+                          >
+                            {p.category}
+                          </span>
+                          {p.discountPct ? (
+                            <span className="inline-block text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
+                              -{p.discountPct}%
+                            </span>
+                          ) : null}
+                        </div>
                         <h3 className="text-xs sm:text-sm font-extrabold line-clamp-2 mt-1 leading-tight">
                           {p.title}
                         </h3>
@@ -609,6 +751,7 @@ export function AdminDashboardClient({
                           Cost
                         </span>
                         <input
+                          key={`${p.id}-cost-${p.costPrice}`}
                           type="number"
                           min={0}
                           step="0.01"
@@ -632,6 +775,7 @@ export function AdminDashboardClient({
                           Sell
                         </span>
                         <input
+                          key={`${p.id}-sell-${p.sellPrice}`}
                           type="number"
                           min={0}
                           step="0.01"
@@ -655,6 +799,7 @@ export function AdminDashboardClient({
                           Stock
                         </span>
                         <input
+                          key={`${p.id}-stock-${p.stock}`}
                           type="number"
                           min={0}
                           defaultValue={p.stock}
@@ -853,37 +998,136 @@ export function AdminDashboardClient({
                 Categories, Customer Service & KHQR Settings
               </h2>
 
-              <div className="space-y-2">
-                <div className="text-xs font-bold">Visible Categories</div>
+              <div className="space-y-3">
+                <div className="text-xs font-bold">
+                  Categories (Click to toggle visibility, Edit to rename, or Add new)
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {CATEGORIES.map((cat) => {
+                  {allCategories.map((cat) => {
                     const on = config.enabledCategories.includes(cat);
                     return (
-                      <button
+                      <div
                         key={cat}
-                        type="button"
-                        onClick={() => toggleCategoryEnabled(cat)}
-                        className="pressable h-10 px-4 rounded-full text-xs font-bold border cursor-pointer"
-                        style={
-                          on
-                            ? {
-                                background: "var(--accent-bg)",
-                                color: "var(--accent-ink)",
-                                borderColor: "transparent",
-                              }
-                            : {
-                                background: "var(--surface)",
-                                borderColor: "var(--border)",
-                                color: "var(--ink-muted)",
-                              }
-                        }
+                        className="inline-flex items-center gap-1 rounded-full border p-1"
+                        style={{
+                          background: "var(--surface)",
+                          borderColor: "var(--border)",
+                        }}
                       >
-                        {cat}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleCategoryEnabled(cat)}
+                          className="pressable h-8 px-3 rounded-full text-xs font-bold cursor-pointer"
+                          style={
+                            on
+                              ? {
+                                  background: "var(--accent-bg)",
+                                  color: "var(--accent-ink)",
+                                }
+                              : {
+                                  color: "var(--ink-muted)",
+                                }
+                          }
+                        >
+                          {cat}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Rename ${cat}`}
+                          onClick={() => setRenamingCat({ from: cat, to: cat })}
+                          className="w-7 h-7 rounded-full flex items-center justify-center hover:opacity-80 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        {allCategories.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${cat}`}
+                            onClick={() => handleDeleteCategory(cat)}
+                            className="w-7 h-7 rounded-full flex items-center justify-center text-red-500 hover:opacity-80 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
+
+                {renamingCat && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={renamingCat.to}
+                      onChange={(e) =>
+                        setRenamingCat({ ...renamingCat, to: e.target.value })
+                      }
+                      className="h-10 px-3 rounded-xl border text-xs font-medium flex-1"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--border)",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRenameCategory}
+                      className="pressable accent-gradient-btn h-10 px-4 rounded-xl text-xs font-bold cursor-pointer"
+                    >
+                      Save Rename
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRenamingCat(null)}
+                      className="h-10 px-3 rounded-xl border text-xs font-bold cursor-pointer"
+                      style={{ borderColor: "var(--border)" }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="Add new category (e.g. Laptops, Monitors)..."
+                    className="h-10 px-3 rounded-xl border text-xs font-medium flex-1"
+                    style={{
+                      background: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    className="pressable h-10 px-4 rounded-xl border text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    style={{
+                      background: "var(--surface)",
+                      borderColor: "var(--border)",
+                    }}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
               </div>
+
+              <label className="block space-y-1 text-xs font-bold">
+                <span>Support Hours</span>
+                <input
+                  type="text"
+                  value={config.supportHours}
+                  onChange={(e) =>
+                    setConfig({ ...config, supportHours: e.target.value })
+                  }
+                  className="w-full h-11 px-3 rounded-xl border font-medium"
+                  style={{
+                    background: "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                />
+              </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="space-y-1 text-xs font-bold">
@@ -974,7 +1218,7 @@ export function AdminDashboardClient({
                 </label>
 
                 <label className="space-y-1 text-xs font-bold">
-                  <span>USD â†’ KHR Rate</span>
+                  <span>USD → KHR Rate</span>
                   <input
                     type="number"
                     value={config.khqrExchangeRate}
@@ -1002,6 +1246,112 @@ export function AdminDashboardClient({
               <Save className="w-4 h-4" />
               <span>{saving ? "Saving..." : "Save & Publish to Storefront"}</span>
             </button>
+
+            <div className="surface-card rounded-3xl p-5 space-y-4">
+              <h2 className="text-base font-black">Discount Promo Codes</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  value={newDiscount.code}
+                  onChange={(e) =>
+                    setNewDiscount({
+                      ...newDiscount,
+                      code: e.target.value.toUpperCase(),
+                    })
+                  }
+                  placeholder="Code (e.g. LIGA10)"
+                  className="h-11 px-3 rounded-xl border text-xs font-bold uppercase"
+                  style={{
+                    background: "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                />
+                <select
+                  value={newDiscount.type}
+                  onChange={(e) =>
+                    setNewDiscount({
+                      ...newDiscount,
+                      type: e.target.value as "percent" | "fixed",
+                    })
+                  }
+                  className="h-11 px-3 rounded-xl border text-xs font-bold"
+                  style={{
+                    background: "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  <option value="percent">Percent (%)</option>
+                  <option value="fixed">Fixed ($ USD)</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={newDiscount.value}
+                  onChange={(e) =>
+                    setNewDiscount({
+                      ...newDiscount,
+                      value: Number(e.target.value) || 0,
+                    })
+                  }
+                  placeholder="Value"
+                  className="h-11 px-3 rounded-xl border text-xs font-bold"
+                  style={{
+                    background: "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddDiscount}
+                  className="pressable accent-gradient-btn h-11 px-4 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Add Promo Code
+                </button>
+              </div>
+
+              {discounts.length > 0 && (
+                <div className="space-y-2">
+                  {discounts.map((d) => (
+                    <div
+                      key={d.id}
+                      className="rounded-2xl p-3 border flex items-center justify-between gap-2 text-xs"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--border)",
+                      }}
+                    >
+                      <div className="font-bold">
+                        {d.code} ·{" "}
+                        <span style={{ color: "var(--accent)" }}>
+                          {d.type === "percent"
+                            ? `${d.value}% OFF`
+                            : `${formatUsd(d.value)} OFF`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDiscount(d.id, !d.active)}
+                          className="h-8 px-3 rounded-lg border font-bold cursor-pointer"
+                          style={{ borderColor: "var(--border)" }}
+                        >
+                          {d.active ? "Active" : "Paused"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDiscount(d.id)}
+                          aria-label={`Delete ${d.code}`}
+                          className="w-8 h-8 rounded-lg border flex items-center justify-center text-red-500 cursor-pointer"
+                          style={{ borderColor: "var(--border)" }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </form>
         )}
 
@@ -1017,7 +1367,7 @@ export function AdminDashboardClient({
                   <div>
                     <div className="text-sm font-black">{ord.orderCode}</div>
                     <div className="text-xs" style={{ color: "var(--ink-muted)" }}>
-                      {ord.customerName} Â· {ord.telegramOrPhone} Â·{" "}
+                      {ord.customerName} · {ord.telegramOrPhone} ·{" "}
                       <strong>{ord.city}</strong>
                     </div>
                     <div className="text-xs" style={{ color: "var(--ink-muted)" }}>
@@ -1066,7 +1416,7 @@ export function AdminDashboardClient({
                 </div>
 
                 <div
-                  className="rounded-2xl p-3 border text-xs space-y-1"
+                  className="rounded-2xl p-3 border text-xs space-y-2"
                   style={{
                     background: "var(--surface)",
                     borderColor: "var(--border)",
@@ -1075,16 +1425,33 @@ export function AdminDashboardClient({
                   {ord.items.map((item) => (
                     <div
                       key={`${ord.id}-${item.productId}`}
-                      className="flex justify-between"
+                      className="flex items-center justify-between gap-2"
                     >
-                      <span>
-                        {item.quantity}Ã— {item.title}
-                      </span>
-                      <span className="font-bold">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <img
+                          src={item.image || "/products/pc-tower.svg"}
+                          alt={item.title}
+                          className="w-9 h-9 rounded-lg object-cover border shrink-0"
+                          style={{
+                            background: "var(--surface-elevated)",
+                            borderColor: "var(--border)",
+                          }}
+                        />
+                        <span className="truncate font-semibold">
+                          {item.quantity}× {item.title}
+                        </span>
+                      </div>
+                      <span className="font-bold shrink-0">
                         {formatUsd(item.sellPrice * item.quantity)}
                       </span>
                     </div>
                   ))}
+                  {ord.discountUsd ? (
+                    <div className="flex justify-between text-emerald-500 font-bold">
+                      <span>Discount ({ord.discountCode || "Promo"})</span>
+                      <span>−{formatUsd(ord.discountUsd)}</span>
+                    </div>
+                  ) : null}
                   <div
                     className="pt-2 mt-1 border-t flex justify-between font-black"
                     style={{ borderColor: "var(--border)" }}
@@ -1162,7 +1529,7 @@ export function AdminDashboardClient({
                     borderColor: "var(--border)",
                   }}
                 >
-                  {CATEGORIES.map((c) => (
+                  {allCategories.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
@@ -1188,7 +1555,7 @@ export function AdminDashboardClient({
               </label>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="space-y-1 text-xs font-bold">
                 <span>Cost ($)</span>
                 <input
@@ -1234,6 +1601,27 @@ export function AdminDashboardClient({
               </label>
 
               <label className="space-y-1 text-xs font-bold">
+                <span>Discount (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={90}
+                  value={editingProduct.discountPct ?? 0}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      discountPct: Math.min(90, Math.max(0, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="w-full h-11 px-3 rounded-xl border font-bold"
+                  style={{
+                    background: "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                />
+              </label>
+
+              <label className="space-y-1 text-xs font-bold">
                 <span>Stock</span>
                 <input
                   type="number"
@@ -1253,6 +1641,28 @@ export function AdminDashboardClient({
                   }}
                 />
               </label>
+            </div>
+
+            <div className="flex items-center gap-3 p-2.5 rounded-2xl border" style={{ background: "var(--surface)", borderColor: "var(--border)" }}>
+              <img
+                src={editingProduct.image || "/products/pc-tower.svg"}
+                alt="Preview"
+                className="w-14 h-14 rounded-xl object-cover border shrink-0"
+                style={{ borderColor: "var(--border)" }}
+              />
+              <input
+                type="text"
+                value={editingProduct.image || ""}
+                onChange={(e) =>
+                  setEditingProduct({ ...editingProduct, image: e.target.value })
+                }
+                placeholder="Image URL or /products/..."
+                className="flex-1 h-10 px-3 rounded-xl border text-xs font-medium"
+                style={{
+                  background: "var(--surface-elevated)",
+                  borderColor: "var(--border)",
+                }}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -1360,7 +1770,7 @@ export function AdminDashboardClient({
                 onChange={(e) =>
                   setEditingProduct({ ...editingProduct, specs: e.target.value })
                 }
-                placeholder="CPU Â· RAM Â· Storage Â· Warranty"
+                placeholder="CPU · RAM · Storage · Warranty"
                 className="w-full h-11 px-3 rounded-xl border font-medium"
                 style={{
                   background: "var(--surface)",
@@ -1390,14 +1800,16 @@ export function AdminDashboardClient({
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploadingImage}
               className="pressable accent-gradient-btn w-full h-12 rounded-2xl text-sm font-bold cursor-pointer disabled:opacity-50"
             >
-              {saving
-                ? "Saving..."
-                : editingProduct.id
-                  ? "Save Changes"
-                  : "Upload Product"}
+              {uploadingImage
+                ? "Processing image..."
+                : saving
+                  ? "Saving..."
+                  : editingProduct.id
+                    ? "Save Changes"
+                    : "Upload Product"}
             </button>
           </form>
         </div>

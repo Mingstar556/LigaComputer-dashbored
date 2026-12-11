@@ -8,8 +8,22 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const patch = (await req.json()) as Partial<StoreConfig>;
+  const body = (await req.json()) as Partial<StoreConfig> & {
+    renameCategory?: { from: string; to: string };
+  };
+  const { renameCategory, ...patch } = body;
+
   const updated = await mutateDb((db) => {
+    if (renameCategory?.from && renameCategory?.to) {
+      const from = renameCategory.from.trim();
+      const to = renameCategory.to.trim();
+      if (from && to && from !== to) {
+        db.products.forEach((p) => {
+          if (p.category === from) p.category = to;
+        });
+      }
+    }
+
     db.storeConfig = {
       ...db.storeConfig,
       ...patch,

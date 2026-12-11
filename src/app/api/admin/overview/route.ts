@@ -14,6 +14,7 @@ export async function GET() {
     products: db.products,
     storeConfig: db.storeConfig,
     orders: db.orders,
+    discounts: db.discounts || [],
     analytics: computeAnalytics(db.products, db.orders),
   });
 }

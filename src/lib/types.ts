@@ -1,4 +1,4 @@
-export const CATEGORIES = [
+export const DEFAULT_CATEGORIES = [
   "Accessories",
   "Software licenses",
   "Network Sector",
@@ -7,7 +7,9 @@ export const CATEGORIES = [
   "Computer part",
 ] as const;
 
-export type Category = (typeof CATEGORIES)[number];
+export const CATEGORIES = DEFAULT_CATEGORIES;
+
+export type Category = string;
 
 export type PaymentMethod = "COD" | "KHQR";
 
@@ -25,6 +27,7 @@ export interface Product {
   category: Category;
   costPrice: number;
   sellPrice: number;
+  discountPct?: number;
   stock: number;
   image: string;
   badge?: string;
@@ -34,6 +37,14 @@ export interface Product {
   description: string;
   aspectRatio?: "tall" | "square" | "portrait";
   createdAt: string;
+}
+
+export interface DiscountCode {
+  id: string;
+  code: string;
+  type: "percent" | "fixed";
+  value: number;
+  active: boolean;
 }
 
 export interface StoreConfig {
@@ -52,6 +63,7 @@ export interface StoreConfig {
   khqrAccountId: string;
   khqrExchangeRate: number;
   defaultTheme: "light" | "dark";
+  categories?: Category[];
   enabledCategories: Category[];
 }
 
@@ -75,6 +87,8 @@ export interface Order {
   paymentMethod: PaymentMethod;
   status: OrderStatus;
   items: OrderItem[];
+  discountCode?: string;
+  discountUsd?: number;
   totalUsd: number;
   totalKhr: number;
   totalCost: number;
@@ -85,6 +99,7 @@ export interface LocalDatabase {
   products: Product[];
   storeConfig: StoreConfig;
   orders: Order[];
+  discounts?: DiscountCode[];
 }
 
 export interface CartItem {
