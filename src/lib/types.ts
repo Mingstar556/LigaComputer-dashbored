@@ -66,6 +66,7 @@ export interface StoreConfig {
   defaultTheme: "light" | "dark";
   categories?: Category[];
   enabledCategories: Category[];
+  analyticsResetAt?: string;
 }
 
 export interface OrderItem {

@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/components/ThemeProvider";
-import { effectivePrice, formatUsd } from "@/lib/store-rules";
+import { computeAnalytics, effectivePrice, formatUsd } from "@/lib/store-rules";
 import {
   DEFAULT_CATEGORIES,
   type Category,
@@ -125,6 +125,9 @@ export function AdminDashboardClient({
     type: "percent" | "fixed";
     value: number;
   }>({ code: "", type: "percent", value: 10 });
+  const [analyticsRange, setAnalyticsRange] = useState<
+    "all" | "today" | "7d" | "30d"
+  >("all");
 
   const flash = (msg: string) => {
     setStatusMsg(msg);
@@ -410,9 +413,42 @@ export function AdminDashboardClient({
     }
   };
 
+  const displayedAnalytics = useMemo(() => {
+    const resetMs = config.analyticsResetAt
+      ? new Date(config.analyticsResetAt).getTime()
+      : 0;
+    const now = Date.now();
+    const rangeMs =
+      analyticsRange === "today"
+        ? new Date().setHours(0, 0, 0, 0)
+        : analyticsRange === "7d"
+          ? now - 7 * 86400000
+          : analyticsRange === "30d"
+            ? now - 30 * 86400000
+            : 0;
+    const cutoff = Math.max(resetMs, rangeMs);
+    const filtered =
+      cutoff > 0
+        ? orders.filter((o) => new Date(o.createdAt).getTime() >= cutoff)
+        : orders;
+    return computeAnalytics(products, filtered);
+  }, [products, orders, config.analyticsResetAt, analyticsRange]);
+
+  const handleResetAnalytics = async () => {
+    const res = await fetch("/api/admin/config", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ analyticsResetAt: new Date().toISOString() }),
+    });
+    if (res.ok) {
+      await reloadAdminData();
+      flash("Analytics reset to now");
+    }
+  };
+
   const maxCategoryValue = Math.max(
     1,
-    ...Object.values(analytics.byCategory).map((c) => c.retailValue),
+    ...Object.values(displayedAnalytics.byCategory).map((c) => c.retailValue),
   );
 
   return (
@@ -547,16 +583,63 @@ export function AdminDashboardClient({
         {/* ANALYTICS TAB */}
         {tab === "analytics" && (
           <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { id: "all", label: "All Time" },
+                    { id: "today", label: "Today" },
+                    { id: "7d", label: "7 Days" },
+                    { id: "30d", label: "30 Days" },
+                  ] as const
+                ).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setAnalyticsRange(r.id)}
+                    className="pressable h-9 px-3 rounded-full text-xs font-bold border cursor-pointer"
+                    style={
+                      analyticsRange === r.id
+                        ? {
+                            background: "var(--accent-bg)",
+                            color: "var(--accent-ink)",
+                            borderColor: "transparent",
+                          }
+                        : {
+                            background: "var(--surface)",
+                            borderColor: "var(--border)",
+                            color: "var(--ink)",
+                          }
+                    }
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetAnalytics}
+                className="pressable h-9 px-3.5 rounded-full border text-xs font-bold text-red-500 cursor-pointer"
+                style={{
+                  background: "var(--surface)",
+                  borderColor: "var(--border)",
+                }}
+              >
+                Reset Analytics
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="surface-card rounded-3xl p-4">
                 <div className="text-xs font-semibold" style={{ color: "var(--ink-muted)" }}>
                   Sales Revenue
                 </div>
                 <div className="text-2xl font-black mt-1 accent-gradient-text">
-                  {formatUsd(analytics.totalRevenue)}
+                  {formatUsd(displayedAnalytics.totalRevenue)}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                  {analytics.activeOrdersCount} active orders · {analytics.totalUnitsSold} units
+                  {displayedAnalytics.activeOrdersCount} active orders · {displayedAnalytics.totalUnitsSold} units
                 </div>
               </div>
 
@@ -565,10 +648,10 @@ export function AdminDashboardClient({
                   Net Profit (Sell − Cost)
                 </div>
                 <div className="text-2xl font-black mt-1 text-emerald-500">
-                  {formatUsd(analytics.totalProfit)}
+                  {formatUsd(displayedAnalytics.totalProfit)}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                  {analytics.marginPct}% gross margin
+                  {displayedAnalytics.marginPct}% gross margin
                 </div>
               </div>
 
@@ -577,14 +660,14 @@ export function AdminDashboardClient({
                   Top Selling Category
                 </div>
                 <div className="text-lg sm:text-xl font-black mt-1 truncate accent-gradient-text">
-                  {analytics.topSellingCategory
-                    ? analytics.topSellingCategory.category
+                  {displayedAnalytics.topSellingCategory
+                    ? displayedAnalytics.topSellingCategory.category
                     : "No sales yet"}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
-                  {analytics.topSellingCategory
-                    ? `${analytics.topSellingCategory.units} sold · ${formatUsd(analytics.topSellingCategory.revenue)}`
-                    : `Stock value: ${formatUsd(analytics.inventoryRetailValue)}`}
+                  {displayedAnalytics.topSellingCategory
+                    ? `${displayedAnalytics.topSellingCategory.units} sold · ${formatUsd(displayedAnalytics.topSellingCategory.revenue)}`
+                    : `Stock value: ${formatUsd(displayedAnalytics.inventoryRetailValue)}`}
                 </div>
               </div>
 
@@ -593,7 +676,7 @@ export function AdminDashboardClient({
                   Low Stock Alerts (≤ 5)
                 </div>
                 <div className="text-2xl font-black mt-1 text-amber-500">
-                  {analytics.lowStockCount}
+                  {displayedAnalytics.lowStockCount}
                 </div>
                 <div className="text-[11px] mt-1" style={{ color: "var(--ink-muted)" }}>
                   Items needing restock
@@ -607,7 +690,7 @@ export function AdminDashboardClient({
                   Inventory Retail Value by Category
                 </h2>
                 <div className="space-y-3">
-                  {Object.entries(analytics.byCategory).map(([cat, info]) => {
+                  {Object.entries(displayedAnalytics.byCategory).map(([cat, info]) => {
                     const pct = Math.round(
                       (info.retailValue / maxCategoryValue) * 100,
                     );
@@ -616,8 +699,8 @@ export function AdminDashboardClient({
                         <div className="flex justify-between text-xs font-bold">
                           <span>
                             {cat} ({info.count} SKUs · {info.stock} units
-                            {analytics.salesByCategory?.[cat]
-                              ? ` · ${analytics.salesByCategory[cat].units} sold`
+                            {displayedAnalytics.salesByCategory?.[cat]
+                              ? ` · ${displayedAnalytics.salesByCategory[cat].units} sold`
                               : ""}
                             )
                           </span>
