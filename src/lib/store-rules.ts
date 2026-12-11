@@ -39,7 +39,12 @@ export function effectivePrice(
 }
 
 export function computeAnalytics(products: Product[], orders: Order[]) {
-  const activeOrders = orders.filter((o) => o.status !== "Cancelled");
+  const activeOrders = orders.filter(
+    (o) =>
+      o.status === "Confirmed" ||
+      o.status === "Shipped" ||
+      o.status === "Delivered",
+  );
   const totalRevenue = activeOrders.reduce((sum, o) => sum + o.totalUsd, 0);
   const totalCost = activeOrders.reduce((sum, o) => sum + o.totalCost, 0);
   const totalProfit = totalRevenue - totalCost;

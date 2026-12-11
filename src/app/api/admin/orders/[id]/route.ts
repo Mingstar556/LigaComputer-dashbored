@@ -8,8 +8,11 @@ const ALLOWED_STATUSES: OrderStatus[] = [
   "Paid",
   "Confirmed",
   "Shipped",
+  "Delivered",
   "Cancelled",
 ];
+
+const APPROVED_STATUSES: OrderStatus[] = ["Confirmed", "Shipped", "Delivered"];
 
 export async function PATCH(
   req: Request,
@@ -24,15 +27,45 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid order status" }, { status: 400 });
   }
 
-  const order = await mutateDb((db) => {
+  const outcome = await mutateDb((db) => {
     const found = db.orders.find((o) => o.id === id);
-    if (!found) return null;
-    found.status = body.status!;
-    return found;
+    if (!found) return { error: "Order not found", status: 404 as const };
+
+    const nextStatus = body.status!;
+    const shouldDeduct = APPROVED_STATUSES.includes(nextStatus);
+
+    if (shouldDeduct && !found.stockDeducted) {
+      for (const item of found.items) {
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (prod && prod.stock < item.quantity) {
+          return {
+            error: `Insufficient stock for ${prod.title} (${prod.stock} left).`,
+            status: 409 as const,
+          };
+        }
+      }
+      for (const item of found.items) {
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (prod) prod.stock -= item.quantity;
+      }
+      found.stockDeducted = true;
+    } else if (nextStatus === "Cancelled" && found.stockDeducted) {
+      for (const item of found.items) {
+        const prod = db.products.find((p) => p.id === item.productId);
+        if (prod) prod.stock += item.quantity;
+      }
+      found.stockDeducted = false;
+    }
+
+    found.status = nextStatus;
+    return { order: found, status: 200 as const };
   });
 
-  if (!order) {
-    return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  if ("error" in outcome) {
+    return NextResponse.json(
+      { error: outcome.error },
+      { status: outcome.status },
+    );
   }
-  return NextResponse.json({ order });
+  return NextResponse.json({ order: outcome.order });
 }

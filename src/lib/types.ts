@@ -18,6 +18,7 @@ export type OrderStatus =
   | "Paid"
   | "Confirmed"
   | "Shipped"
+  | "Delivered"
   | "Cancelled";
 
 export interface Product {
@@ -89,6 +90,7 @@ export interface Order {
   items: OrderItem[];
   discountCode?: string;
   discountUsd?: number;
+  stockDeducted?: boolean;
   totalUsd: number;
   totalKhr: number;
   totalCost: number;

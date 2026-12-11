@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -86,12 +87,14 @@ const EMPTY_FORM: Partial<Product> = {
 };
 
 export function AdminDashboardClient({
+  initialTab = "analytics",
   initialProducts,
   initialConfig,
   initialOrders,
   initialDiscounts,
   initialAnalytics,
 }: {
+  initialTab?: Tab;
   initialProducts: Product[];
   initialConfig: StoreConfig;
   initialOrders: Order[];
@@ -101,7 +104,7 @@ export function AdminDashboardClient({
   const router = useRouter();
   const { theme, toggleTheme, refreshStore } = useStore();
 
-  const [tab, setTab] = useState<Tab>("analytics");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [config, setConfig] = useState<StoreConfig>(initialConfig);
   const [orders, setOrders] = useState<Order[]>(initialOrders);
@@ -401,6 +404,9 @@ export function AdminDashboardClient({
     if (res.ok) {
       await reloadAdminData();
       flash(`Order marked ${status}`);
+    } else {
+      const err = (await res.json().catch(() => ({}))) as { error?: string };
+      flash(err.error || "Could not update order");
     }
   };
 
@@ -482,15 +488,17 @@ export function AdminDashboardClient({
         <div className="max-w-6xl mx-auto px-3 sm:px-6 pb-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {(
             [
-              { id: "analytics", label: "Analytics", icon: BarChart3 },
+              { id: "analytics", href: "/analytics", label: "Analytics", icon: BarChart3 },
               {
                 id: "products",
+                href: "/products",
                 label: `Products (${products.length})`,
                 icon: Package,
               },
-              { id: "storefront", label: "Storefront Editor", icon: Settings },
+              { id: "storefront", href: "/storefront", label: "Storefront Editor", icon: Settings },
               {
                 id: "orders",
+                href: "/orders",
                 label: `Orders (${orders.length})`,
                 icon: ShoppingBag,
               },
@@ -499,9 +507,9 @@ export function AdminDashboardClient({
             const Icon = item.icon;
             const active = tab === item.id;
             return (
-              <button
+              <Link
                 key={item.id}
-                type="button"
+                href={item.href}
                 onClick={() => setTab(item.id)}
                 className="pressable shrink-0 h-10 px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border cursor-pointer"
                 style={
@@ -520,7 +528,7 @@ export function AdminDashboardClient({
               >
                 <Icon className="w-4 h-4" />
                 <span>{item.label}</span>
-              </button>
+              </Link>
             );
           })}
         </div>
@@ -1375,43 +1383,68 @@ export function AdminDashboardClient({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className="px-3 py-1 rounded-full text-xs font-bold"
+                      className="px-2.5 py-1 rounded-full text-xs font-bold"
                       style={{
                         background: "var(--accent-soft)",
                         color: "var(--accent)",
                       }}
                     >
-                      {ord.paymentMethod}
+                      {ord.paymentMethod} · {ord.status}
                     </span>
 
-                    <select
-                      value={ord.status}
-                      onChange={(e) =>
-                        handleOrderStatus(ord.id, e.target.value as OrderStatus)
-                      }
-                      aria-label={`Status for ${ord.orderCode}`}
-                      className="h-9 px-3 rounded-xl border text-xs font-bold cursor-pointer"
+                    {ord.paymentMethod === "KHQR" && (
+                      <button
+                        type="button"
+                        disabled={ord.status === "Paid"}
+                        onClick={() => handleOrderStatus(ord.id, "Paid")}
+                        className="pressable h-8 px-3 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-40"
+                        style={{
+                          background: "var(--surface)",
+                          borderColor: "var(--border)",
+                          color: "#2563eb",
+                        }}
+                      >
+                        Paid
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={ord.status === "Confirmed"}
+                      onClick={() => handleOrderStatus(ord.id, "Confirmed")}
+                      className="pressable h-8 px-3 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-40"
+                      style={{
+                        background: "var(--surface)",
+                        borderColor: "var(--border)",
+                        color: "#16a34a",
+                      }}
+                    >
+                      Confirm
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={ord.status === "Cancelled"}
+                      onClick={() => handleOrderStatus(ord.id, "Cancelled")}
+                      className="pressable h-8 px-3 rounded-xl border text-xs font-bold text-red-500 cursor-pointer disabled:opacity-40"
                       style={{
                         background: "var(--surface)",
                         borderColor: "var(--border)",
                       }}
                     >
-                      {(
-                        [
-                          "Pending",
-                          "Paid",
-                          "Confirmed",
-                          "Shipped",
-                          "Cancelled",
-                        ] as OrderStatus[]
-                      ).map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
+                      Reject
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={ord.status === "Delivered"}
+                      onClick={() => handleOrderStatus(ord.id, "Delivered")}
+                      className="pressable h-8 px-3 rounded-xl accent-gradient-btn text-xs font-bold cursor-pointer disabled:opacity-40"
+                    >
+                      Delivered
+                    </button>
                   </div>
                 </div>
 
