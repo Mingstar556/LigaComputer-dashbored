@@ -74,6 +74,7 @@ function normalizeDb(db: LocalDatabase): LocalDatabase {
           : categories,
     },
     discounts: Array.isArray(db.discounts) ? db.discounts : [],
+    users: Array.isArray(db.users) ? db.users : [],
   };
 }
 

@@ -118,6 +118,7 @@ export function AdminDashboardClient({
   );
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [renamingCat, setRenamingCat] = useState<{ from: string; to: string } | null>(null);
   const [newDiscount, setNewDiscount] = useState<{
@@ -195,6 +196,7 @@ export function AdminDashboardClient({
   const handleSaveProductModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
+    setModalError(null);
     setSaving(true);
     try {
       const isEdit = Boolean(editingProduct.id);
@@ -217,10 +219,14 @@ export function AdminDashboardClient({
         flash(isEdit ? "Product saved" : "Product uploaded to storefront");
       } else {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        flash(err.error || `Upload failed (${res.status})`);
+        const msg = err.error || `Upload failed (${res.status})`;
+        setModalError(msg);
+        flash(msg);
       }
     } catch {
-      flash("Network error while uploading product");
+      const msg = "Network error while uploading product";
+      setModalError(msg);
+      flash(msg);
     } finally {
       setSaving(false);
     }
@@ -250,7 +256,7 @@ export function AdminDashboardClient({
       };
       img.onload = () => {
         try {
-          const maxDim = 800;
+          const maxDim = 640;
           const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -258,7 +264,7 @@ export function AdminDashboardClient({
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            const compressed = canvas.toDataURL("image/jpeg", 0.78);
+            const compressed = canvas.toDataURL("image/jpeg", 0.72);
             setEditingProduct((prev) =>
               prev ? { ...prev, image: compressed } : prev,
             );
@@ -861,7 +867,13 @@ export function AdminDashboardClient({
               />
               <button
                 type="button"
-                onClick={() => setEditingProduct({ ...EMPTY_FORM })}
+                onClick={() => {
+                  setModalError(null);
+                  setEditingProduct({
+                    ...EMPTY_FORM,
+                    category: allCategories[0] || "Accessories",
+                  });
+                }}
                 className="pressable accent-gradient-btn h-11 px-5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
@@ -2005,6 +2017,15 @@ export function AdminDashboardClient({
                 }}
               />
             </label>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="rounded-xl p-2.5 text-xs font-bold bg-red-500/10 text-red-500 border border-red-500/30"
+              >
+                {modalError}
+              </div>
+            )}
 
             <button
               type="submit"

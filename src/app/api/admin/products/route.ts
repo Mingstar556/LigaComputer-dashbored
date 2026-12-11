@@ -44,37 +44,42 @@ export async function POST(req: Request) {
   const discountPct = Math.min(90, Math.max(0, Number(body.discountPct) || 0));
   const stock = Math.max(0, Math.floor(Number(body.stock) || 0));
 
-  const created = await mutateDb((db) => {
-    const categories = db.storeConfig.categories || [];
-    if (!categories.includes(category)) {
-      categories.push(category);
-      db.storeConfig.categories = categories;
-      if (!db.storeConfig.enabledCategories.includes(category)) {
-        db.storeConfig.enabledCategories.push(category);
+  try {
+    const created = await mutateDb((db) => {
+      const categories = db.storeConfig.categories || [];
+      if (!categories.includes(category)) {
+        categories.push(category);
+        db.storeConfig.categories = categories;
+        if (!db.storeConfig.enabledCategories.includes(category)) {
+          db.storeConfig.enabledCategories.push(category);
+        }
       }
-    }
 
-    const product: Product = {
-      id: `liga-${Date.now()}`,
-      sku: body.sku?.trim() || `LC-${String(Date.now()).slice(-5)}`,
-      title,
-      category,
-      costPrice,
-      sellPrice,
-      discountPct: discountPct > 0 ? discountPct : undefined,
-      stock,
-      image: sanitizeImage(body.image),
-      badge: body.badge?.trim() || undefined,
-      featured: Boolean(body.featured),
-      active: body.active !== false,
-      specs: body.specs?.trim() || "Standard Liga Computer specification",
-      description: body.description?.trim() || "",
-      aspectRatio: body.aspectRatio || "square",
-      createdAt: new Date().toISOString(),
-    };
-    db.products.unshift(product);
-    return product;
-  });
+      const product: Product = {
+        id: `liga-${Date.now()}`,
+        sku: body.sku?.trim() || `LC-${String(Date.now()).slice(-5)}`,
+        title,
+        category,
+        costPrice,
+        sellPrice,
+        discountPct: discountPct > 0 ? discountPct : undefined,
+        stock,
+        image: sanitizeImage(body.image),
+        badge: body.badge?.trim() || undefined,
+        featured: Boolean(body.featured),
+        active: body.active !== false,
+        specs: body.specs?.trim() || "Standard Liga Computer specification",
+        description: body.description?.trim() || "",
+        aspectRatio: body.aspectRatio || "square",
+        createdAt: new Date().toISOString(),
+      };
+      db.products.unshift(product);
+      return product;
+    });
 
-  return NextResponse.json({ product: created }, { status: 201 });
+    return NextResponse.json({ product: created }, { status: 201 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Database error while saving product.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

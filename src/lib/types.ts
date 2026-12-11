@@ -79,9 +79,20 @@ export interface OrderItem {
   image: string;
 }
 
+export interface User {
+  id: string;
+  name: string;
+  contact: string;
+  passwordHash: string;
+  city?: string;
+  address?: string;
+  createdAt: string;
+}
+
 export interface Order {
   id: string;
   orderCode: string;
+  userId?: string;
   customerName: string;
   telegramOrPhone: string;
   city: string;
@@ -103,6 +114,7 @@ export interface LocalDatabase {
   storeConfig: StoreConfig;
   orders: Order[];
   discounts?: DiscountCode[];
+  users?: User[];
 }
 
 export interface CartItem {
